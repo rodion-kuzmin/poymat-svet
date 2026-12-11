@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Dialog, IconButton, Select, TextField } from '@radix-ui/themes';
 import {
-  Aperture, ArrowDown, ArrowUpRight, Bookmark, CalendarDays, Cloud, CloudDrizzle, MapPin,
+  Aperture, ArrowDown, ArrowUpRight, Bookmark, CalendarDays, CalendarPlus, Cloud, CloudDrizzle, MapPin,
   RefreshCw, Sparkles, Sun, Sunrise, Sunset, Trash2, UserRound, Wind,
 } from 'lucide-react';
 import {
   cities, explainSlot, fetchForecast, formatDay, formatTime, getDateKey, getDays, makeDemoForecast, styles,
 } from './forecast.js';
+import { downloadCalendarEvent } from './calendar.js';
 import { closeProfile, createPlan, openProfile, readStore, removePlan, STORAGE_KEY } from './storage.js';
 
 function useForecast(city, mode, requestId) {
@@ -165,10 +166,17 @@ function Plans({ profile, onRemove }) {
                   {plan.note && <span className="plan-note">{plan.note}</span>}
                   {plan.source === 'demo' && <Badge color="gray" variant="soft">Демоданные</Badge>}
                 </div>
-                <IconButton title="Удалить план" aria-label={'Удалить план ' + formatTime(plan.start, city.zone)}
-                  onClick={() => onRemove(plan.id)} variant="ghost" color="gray">
-                  <Trash2 size={16} aria-hidden="true" />
-                </IconButton>
+                <div className="plan-actions">
+                  <IconButton title="Скачать файл календаря (.ics)"
+                    aria-label={'Скачать файл календаря для плана на ' + formatTime(plan.start, city.zone)}
+                    onClick={() => downloadCalendarEvent(plan, city)} variant="soft" color="green">
+                    <CalendarPlus size={16} aria-hidden="true" />
+                  </IconButton>
+                  <IconButton title="Удалить план" aria-label={'Удалить план ' + formatTime(plan.start, city.zone)}
+                    onClick={() => onRemove(plan.id)} variant="soft" color="gray">
+                    <Trash2 size={16} aria-hidden="true" />
+                  </IconButton>
+                </div>
               </li>
             );
           })}

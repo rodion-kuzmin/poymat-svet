@@ -280,6 +280,7 @@ a { color: inherit; }
 }
 .plan { background: #f1f7f2; display: flex; justify-content: space-between; align-items: start; gap: 8px; padding: 10px 12px; border-radius: 12px; }
 .plan > div { min-width: 0; }
+.plan-actions { display: flex; flex: none; gap: 6px; }
 .plan strong, .plan-date, .plan-note { display: block; overflow-wrap: anywhere; }
 .plan strong { font-size: 16px; }
 .plan-date, .plan-note { color: #466255; font-size: 12px; }
