@@ -14,6 +14,7 @@ const policy = [
 
 export default defineConfig({
   base: './',
+  build: { assetsInlineLimit: 0 },
   plugins: [{
     name: 'production-security-policy',
     apply: 'build',
