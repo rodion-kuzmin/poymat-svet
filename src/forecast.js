@@ -40,16 +40,21 @@ export async function fetchForecast(city, signal) {
     hourly: 'cloud_cover,precipitation_probability,wind_speed_10m',
     daily: 'sunrise,sunset',
   });
-  const result = await fetch('https://api.open-meteo.com/v1/forecast?' + params, { signal });
+  const result = await fetch('https://api.open-meteo.com/v1/forecast?' + params, { signal, credentials: 'omit', redirect: 'error' });
   if (!result.ok) throw new Error('Сервис прогноза недоступен');
   const data = await result.json();
-  if (!data.hourly?.time?.length || !data.daily?.sunrise?.length || !data.daily?.sunset?.length) {
+  const hourTimes = data?.hourly?.time;
+  const sunriseTimes = data?.daily?.sunrise;
+  const sunsetTimes = data?.daily?.sunset;
+  if (!Array.isArray(hourTimes) || !hourTimes.length || hourTimes.length > 72
+    || !Array.isArray(sunriseTimes) || !sunriseTimes.length || sunriseTimes.length > 3
+    || !Array.isArray(sunsetTimes) || sunsetTimes.length !== sunriseTimes.length) {
     throw new Error('Сервис вернул неполный прогноз');
   }
 
   return {
-    days: data.daily.sunrise.map((sunrise, index) => ({ sunrise, sunset: data.daily.sunset[index] })),
-    hours: data.hourly.time.map((time, index) => ({
+    days: sunriseTimes.map((sunrise, index) => ({ sunrise, sunset: sunsetTimes[index] })),
+    hours: hourTimes.map((time, index) => ({
       time,
       clouds: data.hourly.cloud_cover?.[index],
       rain: data.hourly.precipitation_probability?.[index],
@@ -94,7 +99,8 @@ function suitability(mode, elevation, weather) {
 export function getDays(forecast, city, mode, now) {
   const hours = new Map(forecast.hours.map((hour) => [hour.time, hour]));
   return forecast.days.filter(({ sunrise, sunset }) =>
-    Number.isFinite(sunrise) && Number.isFinite(sunset) && sunset > sunrise,
+    Number.isSafeInteger(sunrise) && Number.isSafeInteger(sunset)
+    && sunrise >= 0 && sunset < 253402300800 && sunset > sunrise && sunset - sunrise <= 86400,
   ).map(({ sunrise, sunset }) => {
     const slots = [];
     for (let tick = Math.floor(sunrise / HALF_HOUR) * HALF_HOUR; tick < sunset; tick += HALF_HOUR) {
@@ -103,7 +109,8 @@ export function getDays(forecast, city, mode, now) {
       if (end - start < 600) continue;
       const middle = (start + end) / 2;
       const weather = hours.get(Math.floor(middle / HOUR) * HOUR);
-      const valid = weather && [weather.clouds, weather.rain, weather.wind].every(Number.isFinite);
+      const valid = Boolean(weather && [weather.clouds, weather.rain, weather.wind].every(Number.isFinite)
+        && weather.clouds >= 0 && weather.clouds <= 100 && weather.rain >= 0 && weather.rain <= 100 && weather.wind >= 0);
       const altitude = SunCalc.getPosition(new Date(middle * 1000), city.lat, city.lon).altitude;
       const elevation = Math.round(altitude * 180 / Math.PI);
       const score = valid ? suitability(mode, elevation, weather) : null;

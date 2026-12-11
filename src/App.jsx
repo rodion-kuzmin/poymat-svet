@@ -8,7 +8,7 @@ import {
   cities, explainSlot, fetchForecast, formatDay, formatTime, getDateKey, getDays, makeDemoForecast, styles,
 } from './forecast.js';
 import { downloadCalendarEvent } from './calendar.js';
-import { closeProfile, createPlan, openProfile, readStore, removePlan, STORAGE_KEY } from './storage.js';
+import { closeProfile, createPlan, openProfile, ProfileChangedError, readStore, removePlan, STORAGE_KEY } from './storage.js';
 
 function useForecast(city, mode, requestId) {
   const request = city.id + ':' + requestId;
@@ -221,7 +221,7 @@ export function App() {
   const cityForPlan = plan && cities.find((item) => item.id === plan.cityId);
   const opener = useRef(null);
   const profileButton = useRef(null);
-  const requiresName = !profile && dialog?.kind !== 'profile';
+  const requiresName = dialog?.profileId === null && dialog.kind !== 'profile';
   const unavailable = source === 'live' && live?.error;
   const state = unavailable
     ? { title: 'Нет связи с прогнозом', message: 'Повторите запрос или откройте демонстрационные данные.' }
@@ -271,32 +271,35 @@ export function App() {
       source,
       score: slot.score,
     } : null;
-    setDialog({ kind, plan });
+    setDialog({ kind, plan, profileId: store.activeProfileId });
   }
 
   function complete(event) {
     event.preventDefault();
-    let data = store;
+    const cleanName = name.trim().replace(/\s+/gu, ' ');
+    if (requiresName && !cleanName) {
+      setFormError('Введите имя для демонстрационного профиля.');
+      return;
+    }
     try {
-      if (requiresName) {
-        const cleanName = name.trim().replace(/\s+/gu, ' ');
-        if (!cleanName) {
-          setFormError('Введите имя для демонстрационного профиля.');
-          return;
-        }
-        data = openProfile(cleanName);
-        setStore(data);
-      }
-      if (plan) {
-        data = createPlan(data.activeProfileId, { ...plan, note: note.trim() });
-        setStore(data);
-      }
+      const data = plan
+        ? createPlan(dialog.profileId, { ...plan, note: note.trim() }, cleanName)
+        : openProfile(cleanName);
+      setStore(data);
       setDialog(null);
       setFeedback(plan ? 'План сохранён' : 'Вы вошли в демопрофиль');
       setStorageError('');
-    } catch {
-      setFormError('Браузер заблокировал сохранение. Проверьте настройки хранилища.');
+    } catch (error) {
+      if (error instanceof ProfileChangedError) showProfileChange();
+      else setFormError('Браузер заблокировал сохранение. Проверьте настройки хранилища.');
     }
+  }
+
+  function showProfileChange() {
+    setStore(readStore());
+    setDialog(null);
+    setFeedback('');
+    setStorageError('Демопрофиль сменился в другой вкладке. Повторите действие.');
   }
 
   function changeStorage(change, message) {
@@ -304,9 +307,12 @@ export function App() {
       setStore(change());
       setStorageError('');
       setFeedback(message);
-    } catch {
-      setStorageError('Браузер заблокировал сохранение. Проверьте настройки хранилища.');
-      setFeedback('');
+    } catch (error) {
+      if (error instanceof ProfileChangedError) showProfileChange();
+      else {
+        setStorageError('Браузер заблокировал сохранение. Проверьте настройки хранилища.');
+        setFeedback('');
+      }
     }
   }
 
@@ -402,7 +408,7 @@ export function App() {
               <div className="modal-actions">
                 <Dialog.Close><Button variant="soft" color="gray">Закрыть</Button></Dialog.Close>
                 <Button onClick={() => {
-                  changeStorage(closeProfile, 'Вы вышли из демопрофиля');
+                  changeStorage(() => closeProfile(dialog.profileId), 'Вы вышли из демопрофиля');
                   setDialog(null);
                 }}>Выйти</Button>
               </div>
@@ -413,19 +419,19 @@ export function App() {
                 {plan && cityForPlan
                   ? cityForPlan.name + ' · ' + formatDay(plan.start, cityForPlan.zone) + ' · ' +
                     formatTime(plan.start, cityForPlan.zone) + ' – ' + formatTime(plan.end, cityForPlan.zone)
-                  : 'Введите имя, чтобы открыть свой список планов в этом браузере.'}
+                  : 'Введите вымышленное имя, чтобы открыть список планов в этом браузере.'}
               </Dialog.Description>
               <form className="modal-form" onSubmit={complete}>
                 {requiresName && <label>
                   Имя для демовхода
                   <TextField.Root value={name} onChange={(event) => setName(event.target.value)} placeholder="Например, Фотограф"
                     maxLength={36} required autoComplete="off" />
-                  <small>Демо: имя хранится в браузере, пароль не нужен.</small>
+                  <small>В этом браузере список доступен по имени. Используйте вымышленные данные.</small>
                 </label>}
                 {plan && <label>
                   Место или заметка <small>(необязательно)</small>
                   <TextField.Root value={note} onChange={(event) => setNote(event.target.value)}
-                    placeholder="Например, мост у парка" maxLength={100} />
+                    placeholder="Например, мост у парка" maxLength={100} autoComplete="off" />
                 </label>}
                 {formError && <p role="alert" className="form-error">{formError}</p>}
                 <div className="modal-actions">
